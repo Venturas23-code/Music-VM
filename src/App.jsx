@@ -2,6 +2,8 @@ import { useRef, useState } from "react"
 import Visualizer from "./Visualizer"
 import Manutencao from "./Manutencao"
 import useControleMidia from "./useControleMidia"
+import PainelFormato from "./PainelFormato"
+import { PADRAO, normalizar, descrever } from "./formatos"
 
 const Icone = ({ d }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
@@ -63,7 +65,17 @@ export default function App() {
 
   const [download, setDownload] = useState(''); // texto do progresso; vazio = parado
 
-  const [formato, setFormato] = useState('mp4');
+  const [config, setConfig] = useState(() => {
+    try {
+      return normalizar(JSON.parse(localStorage.getItem('formato')) ?? PADRAO);
+    } catch {
+      return PADRAO;
+    }
+  });
+  const mudarConfig = (nova) => {
+    setConfig(nova);
+    localStorage.setItem('formato', JSON.stringify(nova));
+  };
   const [repetir, setRepetir] = useState('nao');
 
   const MAX_TENTATIVAS = 3;
@@ -74,8 +86,8 @@ export default function App() {
     const parar = window.YTapi.aoProgredirDownload(setDownload);
     setDownload('Preparando…');
     try {
-      const { cancelado } = await window.YTapi.BaixarClipe(musica, formato);
-      if (!cancelado) setStatus(`“${musica.title}” salvo em ${formato.toUpperCase()}.`);
+      const { cancelado } = await window.YTapi.BaixarClipe(musica, config);
+      if (!cancelado) setStatus(`“${musica.title}” salvo em ${descrever(config)}.`);
     } catch (err) {
       console.error('Erro ao baixar', err);
       setStatus(`Não deu para baixar “${musica.title}”. Tente de novo.`);
@@ -97,6 +109,7 @@ export default function App() {
       const resultado = [...new Map(resposta.map((m) => [m.videoId, m])).values()];
       setMusicas(resultado);
       setStatus(resultado.length ? '' : 'Nenhuma música encontrada. Tente outro nome.');
+      if (resultado[0]?.porId) abrirVideo(resultado[0]); // ID ou link: já abre
     } catch (err) {
       console.error('Erro na busca', err);
       setMusicas([]);
@@ -162,7 +175,9 @@ export default function App() {
     tempoRecuperacaoRef.current = 0;
     setAviso('Procurando o clipe…');
     try {
-      const resultado = await window.YTapi.buscarVideoMusica(m.title, m.artist);
+      let resultado = await window.YTapi.buscarVideoMusica(m.title, m.artist);
+      // Aberta por ID e sem clipe encontrado: toca o próprio ID
+      if (m.porId && !resultado?.length) resultado = [{ url: m.url }];
       console.log(resultado);
       if (atual !== pedido.current) return;
       if (!resultado?.length) return setAviso('Clipe não encontrado');
@@ -374,7 +389,7 @@ export default function App() {
           <input
             type="search"
             aria-label="Pesquisar música"
-            placeholder="Nome da música ou artista"
+            placeholder="Música, artista, ID ou link"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -459,10 +474,7 @@ export default function App() {
             >
               {REPETIR[repetir].rotulo}
             </button>
-            <select className="Modo" aria-label="Formato do download" value={formato} disabled={!!download} onChange={(e) => setFormato(e.target.value)}>
-              <option value="mp4">MP4 (clipe)</option>
-              <option value="mp3">MP3 (áudio)</option>
-            </select>
+            <PainelFormato config={config} aoMudar={mudarConfig} desativado={!!download} />
             <button className="Modo" disabled={!!download} onClick={baixar}>
               {download || 'Baixar'}
             </button>

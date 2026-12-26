@@ -83,8 +83,27 @@ function executarBusca(alvo, extras, { ytDlpPath = binario(), timeout = 60000 })
   });
 }
 
-function buscarMusicas(termo, { limite = 30, ...opcoes } = {}) {
-  if (!termo?.trim()) return Promise.resolve([]);
+// Aceita o ID puro ou um link do YouTube / YT Music.
+// O ID puro precisa ter número, "-", "_" ou maiúscula no meio,
+// para não confundir com palavras de 11 letras (ex.: "Radioactive")
+function extrairId(texto) {
+  const link = /(?:youtube\.com\/(?:watch\?(?:\S*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(texto);
+  if (link) return link[1];
+  return /^[\w-]{11}$/.test(texto) && /[\d_-]|.[A-Z]/.test(texto) ? texto : null;
+}
+
+async function buscarMusicas(termo, { limite = 30, ...opcoes } = {}) {
+  if (!termo?.trim()) return [];
+
+  const id = extrairId(termo.trim());
+  if (id) {
+    try {
+      const achadas = await executarBusca(`https://music.youtube.com/watch?v=${id}`, ['--no-playlist'], opcoes);
+      if (achadas.length) return [{ ...achadas[0], porId: true }];
+    } catch (err) {
+      console.warn('[id]', err.message); // não era um ID: segue como busca normal
+    }
+  }
 
   // #songs restringe a busca à aba "Músicas"
   const url = `https://music.youtube.com/search?q=${encodeURIComponent(termo.trim())}#songs`;

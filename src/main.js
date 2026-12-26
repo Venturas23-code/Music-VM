@@ -5,6 +5,7 @@ import { buscarMusicas, buscarVideoclipes, configurarCookies, extrairStreamVideo
 import { entrarNoYoutube, renovarCookies } from './Modules/cookiesYoutube';
 import { prepararStream } from './Modules/streamProxy';
 import { baixarArquivo, nomeSeguro } from './Modules/Downloader';
+import { normalizar, CONTAINERS } from './formatos';
 import { atualizarPresenca } from './Modules/discordRpc';
 import { garantirYtDlp, infoYtDlp, limparCache, pastaCache } from './Modules/ytDlp';
 require('node:dns').setDefaultResultOrder('ipv4first');
@@ -115,26 +116,28 @@ ipcMain.handle('entrar-youtube', async () => configurarCookies({arquivo: await e
 ipcMain.on('presenca', (_, info) => atualizarPresenca(info));
 
 ipcMain.handle('baixar-clipe', async (event, musica, escolha) => {
-  const formato = escolha === 'mp3' ? 'mp3' : 'mp4';
+  const config = normalizar(escolha);
+  const { container } = config;
+  const temVideo = Boolean(config.video);
   const janela = BrowserWindow.fromWebContents(event.sender);
   const { canceled, filePath } = await dialog.showSaveDialog(janela, {
-    title: formato === 'mp3' ? 'Salvar música' : 'Salvar clipe',
-    defaultPath: path.join(app.getPath(formato === 'mp3' ? 'music' : 'videos'), `${nomeSeguro(`${musica.artist} - ${musica.title}`)}.${formato}`),
-    filters: [{ name: formato.toUpperCase(), extensions: [formato] }],
+    title: temVideo ? 'Salvar clipe' : 'Salvar música',
+    defaultPath: path.join(app.getPath(temVideo ? 'videos' : 'music'), `${nomeSeguro(`${musica.artist} - ${musica.title}`)}.${container}`),
+    filters: [{ name: CONTAINERS[container].rotulo, extensions: [container] }],
   });
   if (canceled) return { cancelado: true };
 
   const aoProgredir = (texto) => {
     if (!event.sender.isDestroyed()) event.sender.send('progresso-download', texto);
   };
-  let url = musica.url; // MP3: a própria faixa do YT Music
-  if (formato === 'mp4') {
+  let url = musica.url; // só áudio: a própria faixa do YT Music
+  if (temVideo) {
     aoProgredir('Procurando o clipe…');
     const [clipe] = await buscarVideoclipes(musica.title, musica.artist);
-    if (!clipe) throw new Error('Clipe não encontrado');
-    url = clipe.url;
+    if (!clipe && !musica.porId) throw new Error('Clipe não encontrado');
+    if (clipe) url = clipe.url;
   }
 
-  await comYtDlp(() => baixarArquivo({ url, formato, musica, destino: filePath, aoProgredir }));
+  await comYtDlp(() => baixarArquivo({ url, config, musica, destino: filePath, aoProgredir }));
   return { cancelado: false };
 });
