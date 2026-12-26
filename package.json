@@ -1,7 +1,7 @@
 {
   "name": "VM",
   "productName": "vm",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "description": "Meu Aplicativo de Musica",
   "keywords": [],
@@ -36,6 +36,7 @@
     "@electron-forge/maker-squirrel": "^8.1.2",
     "electron-squirrel-startup": "^1.0.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "ytmusic-api": "^6.0.0"
   }
 }

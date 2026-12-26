@@ -1,5 +1,32 @@
 const { execFile } = require('child_process');
+const lib = require('ytmusic-api');
+const YTMusic = lib.default || lib;
 
+let cliente;
+const iniciar = () => cliente ??= (async () => {
+  const api = new YTMusic();
+  await api.initialize();
+  return api;
+})().catch((err) => { cliente = null; throw err; });
+
+async function buscarRapido(termo) {
+  const api = await iniciar();
+  const musicas = await api.searchSongs(termo);
+  return musicas.map((s) => {
+    const capa = `https://img.youtube.com/vi/${s.videoId}/mqdefault.jpg`;
+    return {
+      canalTema: true,
+      videoId: s.videoId,
+      title: s.name,
+      artist: s.artist.name,
+      album: s.album?.name || null,
+      duration: s.duration,
+      thumbnail: `https://img.youtube.com/vi/${s.videoId}/mqdefault.jpg`,
+      thumbnail_mini: capa,
+      url: `https://music.youtube.com/watch?v=${s.videoId}`,
+    };
+  });
+}
 // Cookies para o YouTube não pedir login/"não sou um robô"
 // jsRuntime: 'node' ou 'deno' (o YouTube exige um para liberar os formatos)
 // componentesRemotos: baixa o solucionador de desafios, se o yt-dlp não o trouxer
@@ -107,7 +134,7 @@ async function buscarMusicas(termo, { limite = 30, ...opcoes } = {}) {
 
   // #songs restringe a busca à aba "Músicas"
   const url = `https://music.youtube.com/search?q=${encodeURIComponent(termo.trim())}#songs`;
-  return executarBusca(url, ['--playlist-end', String(limite)], opcoes);
+  return buscarRapido(termo.trim());
 }
 
 
@@ -283,12 +310,17 @@ async function buscarVideoclipes(titulo, artistas) {
     );
 }
 
-function extrairStreamVideo(urlVideo) {
+// Altura máxima do clipe por qualidade ("max" não limita).
+// "sem" usa a menor, porque só o áudio é tocado
+const ALTURAS = { media: 720, baixa: 360, sem: 360 };
+
+function extrairStreamVideo(urlVideo, qualidade = 'max') {
+  const limite = ALTURAS[qualidade] ? `[height<=${ALTURAS[qualidade]}]` : '';
   return new Promise((resolve, reject) => {
     const args = [
       urlVideo,
       // Pede o melhor vídeo mp4 + melhor áudio m4a (ou fallback geral)
-      '-f', 'bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b',
+      '-f', `bv*[ext=mp4]${limite}+ba[ext=m4a]/bv*${limite}+ba/b`,
       '-J',
       '--force-ipv4',
       '--js-runtime', 'node',

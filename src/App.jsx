@@ -22,6 +22,14 @@ const REPETIR = {
   uma: { proximo: 'nao', rotulo: 'Repetir: música' },
 };
 
+// a mqdefault do YouTube é 16:9 sem faixas pretas; o object-fit corta o quadrado central
+const capaDe = (m) => {
+  const url = m.thumbnail_mini || m.thumbnail;
+  return /ytimg\.com|img\.youtube\.com/.test(url)
+    ? `https://i.ytimg.com/vi/${m.videoId}/mqdefault.jpg`
+    : url;
+};
+
 const duracao = (d) => {
   if (d == null) return '';
   const total = Math.floor(d);
@@ -77,6 +85,16 @@ export default function App() {
     localStorage.setItem('formato', JSON.stringify(nova));
   };
   const [repetir, setRepetir] = useState('nao');
+  const [qualidade, setQualidade] = useState(() => localStorage.getItem('qualidade') || 'max');
+
+  const mudarQualidade = (nova) => {
+    setQualidade(nova);
+    localStorage.setItem('qualidade', nova);
+    if (!selecionada) return;
+    // entre qualidades de vídeo continua do mesmo ponto; "sem vídeo" troca de faixa
+    const mesmaFaixa = nova !== 'sem' && qualidade !== 'sem';
+    abrirVideo(selecionada, nova, mesmaFaixa ? tempo : 0);
+  };
 
   const MAX_TENTATIVAS = 3;
 
@@ -123,15 +141,15 @@ export default function App() {
   const sincronizar = () => {
     const v = videoRef.current;
     const a = audioRef.current;
-    if (!v || !a) return;
+    if (!a) return;
 
-    const videoPronto = v.ended || v.readyState >= 3;
+    const videoPronto = !v || v.ended || v.readyState >= 3;
     if (querTocar.current && videoPronto && a.readyState >= 3) {
       a.play().catch(() => { });
-      if (!v.ended) v.play().catch(() => { });
+      if (v && !v.ended) v.play().catch(() => { });
     } else {
       a.pause();
-      v.pause();
+      v?.pause();
     }
   };
 
@@ -144,9 +162,9 @@ export default function App() {
   const irPara = (segundos) => {
     const v = videoRef.current;
     const a = audioRef.current;
-    if (!v || !a) return;
+    if (!a) return;
     a.currentTime = segundos;
-    v.currentTime = segundos;
+    if (v) v.currentTime = segundos;
     setTempo(segundos);
     sincronizar();
     avisarSalto();
@@ -155,15 +173,15 @@ export default function App() {
   const atualizarTempo = () => {
     const v = videoRef.current;
     const a = audioRef.current;
-    if (!v || !a) return;
+    if (!a) return;
     setTempo(a.currentTime);
     // o áudio é o relógio: corrige o vídeo se ele se afastar
-    if (!v.seeking && !v.ended && Math.abs(v.currentTime - a.currentTime) > 0.3) {
+    if (v && !v.seeking && !v.ended && Math.abs(v.currentTime - a.currentTime) > 0.3) {
       v.currentTime = a.currentTime;
     }
   };
 
-  const abrirVideo = async (m) => {
+  const abrirVideo = async (m, q = qualidade, posicao = 0) => {
     const atual = ++pedido.current;
     setSelecionada(m);
     setMidia(null);
@@ -172,10 +190,14 @@ export default function App() {
     definirTocando(false);
     tentativasRef.current = 0;
     recuperandoRef.current = false;
-    tempoRecuperacaoRef.current = 0;
-    setAviso('Procurando o clipe…');
+    tempoRecuperacaoRef.current = posicao;
+    const semVideo = q === 'sem';
+    setAviso(semVideo ? 'Carregando a música…' : 'Procurando o clipe…');
     try {
-      let resultado = await window.YTapi.buscarVideoMusica(m.title, m.artist);
+      // sem vídeo: toca a própria faixa, sem procurar o clipe
+      let resultado = semVideo
+        ? [{ url: m.url }]
+        : await window.YTapi.buscarVideoMusica(m.title, m.artist);
       // Aberta por ID e sem clipe encontrado: toca o próprio ID
       if (m.porId && !resultado?.length) resultado = [{ url: m.url }];
       console.log(resultado);
@@ -183,13 +205,13 @@ export default function App() {
       if (!resultado?.length) return setAviso('Clipe não encontrado');
       urlOriginalRef.current = resultado[0].url;
 
-      const res = await window.YTapi.StreamVideo(resultado[0].url);
+      const res = await window.YTapi.StreamVideo(resultado[0].url, q);
       console.log(res);
       const cors = await temCors(res.url_audio);
       if (atual !== pedido.current) return;
 
       setMidia({
-        video: res.url_video,
+        video: semVideo ? null : res.url_video,
         audio: res.url_audio,
         cors
       });
@@ -252,18 +274,18 @@ export default function App() {
         if (atual !== pedido.current) return;
 
         try {
-          const res = await window.YTapi.StreamVideo(urlOriginal);
+          const res = await window.YTapi.StreamVideo(urlOriginal, qualidade);
 
           if (atual !== pedido.current) return;
 
-          if (!res?.url_video || !res?.url_audio) {
+          if ((qualidade !== 'sem' && !res?.url_video) || !res?.url_audio) {
             throw new Error('Servidor retornou URLs inválidas.');
           }
 
           tentativasRef.current = 0;
 
           setMidia({
-            video: res.url_video,
+            video: qualidade === 'sem' ? null : res.url_video,
             audio: res.url_audio,
             cors: midia.cors
           });
@@ -329,9 +351,10 @@ export default function App() {
   });
 
   return (
-    <main className={`Tela ${cinema && midia ? 'cinema' : ''}`}>
+    <main className={`Tela ${cinema && midia?.video ? 'cinema' : ''}`}>
       {midia && (
         <>
+          {midia.video && (
           <video
             key={midia.video}
             ref={videoRef}
@@ -354,6 +377,7 @@ export default function App() {
               }
             }}
           />
+          )}
           <div className="Veu" />
           <audio
             key={midia.audio}
@@ -417,7 +441,7 @@ export default function App() {
             >
               <span className="Capa">
                 <span className="Vinil" />
-                <img src={m.thumbnail_mini || m.thumbnail} alt="" />
+                <img src={capaDe(m)} alt="" />
               </span>
               <strong>{m.title}</strong>
               <span className="Meta">
@@ -433,7 +457,7 @@ export default function App() {
         <footer className="Barra">
           <Visualizer audioRef={audioRef} fonte={midia?.audio} tocando={tocando} />
           <div className="Faixa">
-            <img src={selecionada.thumbnail_mini || selecionada.thumbnail} alt="" />
+            <img src={capaDe(selecionada)} alt="" />
             <div>
               <strong>{selecionada.title}</strong>
               <span role="status">{aviso}</span>
@@ -474,12 +498,18 @@ export default function App() {
             >
               {REPETIR[repetir].rotulo}
             </button>
+            <select className="Modo" aria-label="Qualidade do vídeo" value={qualidade} onChange={(e) => mudarQualidade(e.target.value)}>
+              <option value="max">Vídeo: máxima</option>
+              <option value="media">Vídeo: média</option>
+              <option value="baixa">Vídeo: baixa</option>
+              <option value="sem">Sem vídeo</option>
+            </select>
             <PainelFormato config={config} aoMudar={mudarConfig} desativado={!!download} />
             <button className="Modo" disabled={!!download} onClick={baixar}>
               {download || 'Baixar'}
             </button>
-            <button className="Modo" disabled={!midia} onClick={() => setCinema(!cinema)}>
-              {cinema && midia ? 'Ver lista' : 'Ver clipe'}
+            <button className="Modo" disabled={!midia?.video} onClick={() => setCinema(!cinema)}>
+              {cinema && midia?.video ? 'Ver lista' : 'Ver clipe'}
             </button>
           </div>
         </footer>

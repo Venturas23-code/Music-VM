@@ -6,7 +6,7 @@ const {contextBridge, ipcRenderer} = require('electron');
 contextBridge.exposeInMainWorld('YTapi', {
     buscarMusicas: (termo) => ipcRenderer.invoke('buscar-musicas', termo),
     buscarVideoMusica: (titulo, artistas) => ipcRenderer.invoke('buscar-video-musica', titulo, artistas),
-    StreamVideo: (termo) => ipcRenderer.invoke('stream-video', termo),
+    StreamVideo: (termo, qualidade) => ipcRenderer.invoke('stream-video', termo, qualidade),
     EntrarYoutube: () => ipcRenderer.invoke('entrar-youtube'),
     BaixarClipe: (musica, formato) => ipcRenderer.invoke('baixar-clipe', musica, formato),
     atualizarPresenca: (info) => ipcRenderer.send('presenca', info),

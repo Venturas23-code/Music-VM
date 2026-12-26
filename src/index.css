@@ -262,3 +262,5 @@ body { font-size: .9rem; }
 
 .Manutencao { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .75rem; color: var(--suave); }
 .Manutencao button:disabled { opacity: .4; cursor: wait; }
+select.Modo { color: inherit; font: inherit; cursor: pointer; }
+select.Modo option { background: var(--superficie); color: var(--texto); }

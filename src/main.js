@@ -110,7 +110,7 @@ ipcMain.handle('limpar-cache', async () => { await limparCache(); return infoYtD
 
 ipcMain.handle('buscar-musicas', (_, termo) => comYtDlp(() => buscarMusicas(termo)));
 ipcMain.handle('buscar-video-musica', (_, titulo, artistas) => buscarVideoclipes(titulo, artistas));
-ipcMain.handle('stream-video', async(_, termo) => prepararStream(await comYtDlp(() => extrairStreamVideo(termo))));
+ipcMain.handle('stream-video', async(_, termo, qualidade) => prepararStream(await comYtDlp(() => extrairStreamVideo(termo, qualidade))));
 ipcMain.handle('entrar-youtube', async () => configurarCookies({arquivo: await entrarNoYoutube()}));
 
 ipcMain.on('presenca', (_, info) => atualizarPresenca(info));
