@@ -195,18 +195,30 @@ export default function App() {
     setAviso(semVideo ? 'Carregando a música…' : 'Procurando o clipe…');
     try {
       // sem vídeo: toca a própria faixa, sem procurar o clipe
-      let resultado = semVideo
-        ? [{ url: m.url }]
-        : await window.YTapi.buscarVideoMusica(m.title, m.artist);
-      // Aberta por ID e sem clipe encontrado: toca o próprio ID
-      if (m.porId && !resultado?.length) resultado = [{ url: m.url }];
-      console.log(resultado);
+      let clipe = null;
+      if (!semVideo) {
+        try {
+          [clipe] = await window.YTapi.buscarVideoMusica(m.title, m.artist);
+        } catch (err) {
+          console.warn('Busca do clipe falhou, usando o YouTube Music', err);
+        }
+      }
       if (atual !== pedido.current) return;
-      if (!resultado?.length) return setAviso('Clipe não encontrado');
-      urlOriginalRef.current = resultado[0].url;
 
-      const res = await window.YTapi.StreamVideo(resultado[0].url, q);
-      console.log(res);
+      // Sem clipe (ou se ele não abrir): roda o link do YouTube Music
+      let url = clipe?.url || m.url;
+      let res;
+      try {
+        res = await window.YTapi.StreamVideo(url, q);
+      } catch (err) {
+        if (url === m.url || atual !== pedido.current) throw err;
+        console.warn('Clipe não abriu, usando o YouTube Music', err);
+        url = m.url;
+        res = await window.YTapi.StreamVideo(url, q);
+      }
+      if (atual !== pedido.current) return;
+      urlOriginalRef.current = url;
+
       const cors = await temCors(res.url_audio);
       if (atual !== pedido.current) return;
 

@@ -40,7 +40,7 @@ const createWindow = () => {
   }
 
   // Open the DevTools.
-  mainWindow.webContents.openDevTools();
+  //mainWindow.webContents.openDevTools();
 };
 
 // This method will be called when Electron has finished
@@ -133,8 +133,11 @@ ipcMain.handle('baixar-clipe', async (event, musica, escolha) => {
   let url = musica.url; // só áudio: a própria faixa do YT Music
   if (temVideo) {
     aoProgredir('Procurando o clipe…');
-    const [clipe] = await buscarVideoclipes(musica.title, musica.artist);
-    if (!clipe && !musica.porId) throw new Error('Clipe não encontrado');
+    // Sem clipe: baixa do próprio link do YouTube Music
+    const [clipe] = await buscarVideoclipes(musica.title, musica.artist).catch((err) => {
+      console.warn('[clipe]', err.message);
+      return [];
+    });
     if (clipe) url = clipe.url;
   }
 
